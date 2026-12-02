@@ -173,37 +173,13 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 PRIVATE_UPLOAD_ROOT = BASE_DIR / "private_uploads"
 
-STORAGES: dict[str, dict[str, str | dict[str, str | bool | None]]] = {
+STORAGES = {
     "default": {"BACKEND": "accounts.uploads.PrivateStorage"},
     "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
 }
 if not DEBUG:
     STORAGES["staticfiles"]["BACKEND"] = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
-bucket = env("PRIVATE_STORAGE_BUCKET")
-if bucket:
-    s3_options = {
-        "bucket_name": bucket,
-        "region_name": env("PRIVATE_STORAGE_REGION"),
-        "access_key": env("PRIVATE_STORAGE_ACCESS_KEY_ID"),
-        "secret_key": env("PRIVATE_STORAGE_SECRET_ACCESS_KEY"),
-        "default_acl": None,
-        "file_overwrite": False,
-        "location": "private_uploads",
-    }
-    endpoint = env("PRIVATE_STORAGE_ENDPOINT_URL")
-    if endpoint:
-        if urlsplit(endpoint).scheme != "https" or not urlsplit(endpoint).hostname:
-            raise ImproperlyConfigured("PRIVATE_STORAGE_ENDPOINT_URL must be an HTTPS URL.")
-        s3_options.update(endpoint_url=endpoint, addressing_style="path")
-    if not all(s3_options[key] for key in ("region_name", "access_key", "secret_key")):
-        raise ImproperlyConfigured("Set PRIVATE_STORAGE_REGION, PRIVATE_STORAGE_ACCESS_KEY_ID, and PRIVATE_STORAGE_SECRET_ACCESS_KEY.")
-    session_token = env("PRIVATE_STORAGE_SESSION_TOKEN")
-    if session_token:
-        s3_options["security_token"] = session_token
-    STORAGES["private_uploads"] = {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": s3_options}
-elif not DEBUG:
-    raise ImproperlyConfigured("Set PRIVATE_STORAGE_BUCKET for persistent private uploads in production.")
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "job_list"
 LOGOUT_REDIRECT_URL = "job_list"

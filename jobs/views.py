@@ -231,13 +231,12 @@ def apply_to_job(request, pk):
                     if not application.resume:
                         # Copy the default PDF so later profile edits cannot replace the submitted document.
                         with form.default_resume.open("rb") as source:
-                            application.resume = ContentFile(source.read(), name="resume.pdf")
+                            application.resume = ContentFile(source.read(), name=source.file.name)
                     application.save()
             except FileNotFoundError:
                 form.add_error("resume", "Your default resume is unavailable. Attach a PDF to continue.")
             except IntegrityError:
-                if application.resume and application.resume._committed:
-                    application.resume.storage.delete(application.resume.name)
+                # The transaction also rolls back the new database upload.
                 if not Application.objects.filter(job=job, applicant=request.user).exists():
                     raise
                 messages.info(request, "You have already applied for this job.")

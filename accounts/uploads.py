@@ -1,50 +1,69 @@
-from pathlib import Path
+from mimetypes import guess_type
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from django.conf import settings
-from django.core.exceptions import ValidationError
-from django.core.files.storage import FileSystemStorage, Storage, storages
+from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.storage import Storage
 from django.db import transaction
 from django.utils.deconstruct import deconstructible
 
 PHOTO_SIGNATURES = {".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".png": b"\x89PNG\r\n\x1a\n"}
+MAX_UPLOAD_SIZE = 5 * 1024 * 1024
+
+
+def upload_values(name, content):
+    content.seek(0)
+    data = content.read(MAX_UPLOAD_SIZE + 1)
+    if len(data) > MAX_UPLOAD_SIZE:
+        raise ValidationError("Private uploads must be 5 MB or smaller.")
+    original = PurePosixPath((content.name or name).replace("\\", "/")).name
+    content_type = getattr(content, "content_type", None) or guess_type(original)[0]
+    return {
+        "original_filename": original[:255],
+        "content_type": (content_type or "application/octet-stream")[:255],
+        "size": len(data),
+        "content": data,
+    }
 
 
 @deconstructible
 class PrivateStorage(Storage):
-    # Keep the constructor serialized by the existing migrations. The database
-    # stores the same relative names whether the files are local or in S3.
+    # Historical migrations still pass these filesystem permissions.
     def __init__(self, *, file_permissions_mode=0o600, directory_permissions_mode=0o700):
-        self.file_permissions_mode = file_permissions_mode
-        self.directory_permissions_mode = directory_permissions_mode
-
-    @property
-    def backend(self):
-        if "private_uploads" in settings.STORAGES:
-            return storages["private_uploads"]
-        return FileSystemStorage(
-            location=settings.PRIVATE_UPLOAD_ROOT,
-            file_permissions_mode=self.file_permissions_mode,
-            directory_permissions_mode=self.directory_permissions_mode,
-        )
+        pass
 
     def _open(self, name, mode="rb"):
-        return self.backend.open(name, mode)
+        if mode != "rb":
+            raise ValueError("Private uploads can only be opened for binary reading.")
+        try:
+            original, content = self._files().values_list("original_filename", "content").get(pk=name)
+        except ObjectDoesNotExist as error:
+            raise FileNotFoundError(name) from error
+        return ContentFile(bytes(content), name=original)
 
-    def save(self, name, content, max_length=None):
-        return self.backend.save(name, content, max_length=max_length)
+    def _save(self, name, content):
+        self._files().create(name=name, **upload_values(name, content))
+        return name
 
     def exists(self, name):
-        return self.backend.exists(name)
+        return self._files().filter(pk=name).exists()
 
     def delete(self, name):
-        self.backend.delete(name)
+        self._files().filter(pk=name).delete()
 
     def size(self, name):
-        return self.backend.size(name)
+        try:
+            return self._files().values_list("size", flat=True).get(pk=name)
+        except ObjectDoesNotExist as error:
+            raise FileNotFoundError(name) from error
 
-    def path(self, name):
-        return self.backend.path(name)
+    @staticmethod
+    def _files():
+        # Import lazily because models and migrations reference this backend.
+        from .models import PrivateUpload
+
+        return PrivateUpload.objects
 
     def url(self, name):
         raise ValueError("Private uploads require an authorized download view.")
@@ -58,7 +77,7 @@ def private_filename(instance, filename):
 
 
 def validate_signature(upload, signatures, label):
-    if upload.size > 5 * 1024 * 1024:
+    if upload.size > MAX_UPLOAD_SIZE:
         raise ValidationError(f"{label} must be 5 MB or smaller.")
     signature = signatures.get(Path(upload.name).suffix.lower())
     if signature:

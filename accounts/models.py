@@ -21,6 +21,16 @@ class CustomUser(AbstractUser):
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default="seeker")
 
 
+class PrivateUpload(models.Model):
+    # The storage name is also the identifier held by the existing FileFields.
+    name = models.CharField(max_length=255, primary_key=True)
+    original_filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=255)
+    size = models.PositiveIntegerField()
+    content = models.BinaryField()
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+
 class CandidateDetails(models.Model):
     # Applications store their own snapshot of these shared profile fields.
     full_name = models.CharField(max_length=200, blank=True)

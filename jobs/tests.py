@@ -1,16 +1,13 @@
 from datetime import timedelta
-from tempfile import TemporaryDirectory
-
-from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.files.storage import storages
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError, transaction
-from django.test import Client, TestCase, override_settings
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.models import CandidateProfile
+from accounts.models import CandidateProfile, PrivateUpload
+from accounts.uploads import PrivateStorage
 from .models import Application, Bookmark, Job
 from .recommendations import match_skills
 
@@ -34,13 +31,6 @@ class PortalTests(TestCase):
             "openings": 2, "deadline": timezone.localdate() + timedelta(days=7), "is_active": True,
         }
         cls.job = Job.objects.create(**cls.base_job, posted_by=cls.employer)
-
-    def setUp(self):
-        root = TemporaryDirectory()
-        self.addCleanup(root.cleanup)
-        storage = override_settings(PRIVATE_UPLOAD_ROOT=root.name)
-        storage.enable()
-        self.addCleanup(storage.disable)
 
     def job_url(self, name):
         return reverse(name, args=[self.job.pk])
@@ -152,6 +142,7 @@ class PortalTests(TestCase):
             self.assertContains(self.submit(resume=file), error)
         self.assertContains(self.submit(), "Attach a PDF resume")
         self.assertFalse(Application.objects.exists())
+        self.assertFalse(PrivateUpload.objects.exists())
 
     def test_application_role_deadline_and_closed_state(self):
         url = self.job_url("apply_to_job")
@@ -172,7 +163,10 @@ class PortalTests(TestCase):
         self.assertRedirects(self.submit(), reverse("my_applications"))
         application = Application.objects.get()
         self.assertNotEqual(profile.resume.name, application.resume.name)
-        self.client.post(reverse("candidate_profile"), {"full_name": "Edited Name", "resume": pdf()})
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("candidate_profile"), {"full_name": "Edited Name", "resume": pdf()})
+        self.assertFalse(PrivateUpload.objects.filter(pk=profile.resume.name).exists())
+        self.assertTrue(PrivateUpload.objects.filter(pk=application.resume.name, original_filename="resume.pdf").exists())
         application.refresh_from_db()
         self.assertEqual(application.full_name, "Asha Rao")
         with application.resume.open() as file:
@@ -246,29 +240,20 @@ class PortalTests(TestCase):
             self.assertRedirects(self.client.post(self.job_url("job_delete")), reverse("my_jobs"))
         self.assertFalse(resume.storage.exists(resume.name))
 
-    def test_configured_private_backend_still_requires_download_permission(self):
-        backend_settings = {
-            **settings.STORAGES,
-            "private_uploads": {"BACKEND": "django.core.files.storage.InMemoryStorage"},
-        }
-        with override_settings(STORAGES=backend_settings):
-            self.assertRedirects(self.submit(resume=pdf()), reverse("my_applications"))
-            application = Application.objects.get()
-            storage = storages["private_uploads"]
-            self.assertTrue(storage.exists(application.resume.name))
-            with self.assertRaises(ValueError):
-                application.resume.url
-            url = reverse("application_resume", args=[application.pk])
-            self.client.force_login(self.other_employer)
-            self.assertEqual(self.client.get(url).status_code, 404)
-            self.client.force_login(self.employer)
-            response = self.client.get(url)
-            try:
-                self.assertEqual(response.status_code, 200)
-                self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.7\nresume")
-                self.assertIn("no-store", response["Cache-Control"])
-            finally:
-                response.close()
-            storage.delete(application.resume.name)
-            self.assertEqual(self.client.get(url).status_code, 404)
+    def test_database_upload_persists_and_has_no_public_url(self):
+        self.assertRedirects(self.submit(resume=pdf(name="portfolio-resume.pdf")), reverse("my_applications"))
+        application = Application.objects.get()
+        name = application.resume.name
+        upload = PrivateUpload.objects.get(pk=name)
+        self.assertEqual(upload.original_filename, "portfolio-resume.pdf")
+        self.assertEqual(upload.content_type, "application/pdf")
+        self.assertIsNotNone(upload.uploaded_at)
+        storage = PrivateStorage()
+        self.assertEqual(storage.size(name), len(b"%PDF-1.7\nresume"))
+        with storage.open(name) as file:
+            self.assertEqual(file.read(), b"%PDF-1.7\nresume")
+        with self.assertRaises(ValueError):
+            application.resume.url
+        storage.delete(name)
+        self.assertEqual(self.client.get(reverse("application_resume", args=[application.pk])).status_code, 404)
 

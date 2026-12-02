@@ -1,11 +1,15 @@
+from io import StringIO
+from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from .models import CandidateProfile
+from .models import CandidateProfile, PrivateUpload
 
 
 class AccountTests(TestCase):
@@ -54,6 +58,8 @@ class AccountTests(TestCase):
             profile = CandidateProfile.objects.get(user=candidate)
             self.assertEqual(profile.full_name, "Asha Rao")
             self.assertEqual(profile.experience, 0)
+            self.assertEqual(PrivateUpload.objects.count(), 2)
+            self.assertFalse(list(Path(root).iterdir()))
             resume_url = reverse("profile_document", args=["resume"])
             response = self.client.get(resume_url)
             self.assertEqual(b"".join(response.streaming_content), b"%PDF-1.7\nprofile")
@@ -66,4 +72,35 @@ class AccountTests(TestCase):
             self.client.force_login(employer)
             self.assertEqual(self.client.get(url).status_code, 403)
             self.assertEqual(self.client.get(resume_url).status_code, 403)
+
+
+class ImportPrivateUploadsTests(TestCase):
+    def test_dry_run_import_repeat_and_missing_source_preserve_files(self):
+        user = get_user_model().objects.create_user("legacy-candidate")
+        name = "candidateprofile/legacy.pdf"
+        CandidateProfile.objects.create(user=user, resume=name, photo="candidateprofile/missing.png")
+        with TemporaryDirectory() as directory:
+            original = Path(directory) / name
+            original.parent.mkdir()
+            content = b"%PDF-1.7\nlegacy file"
+            original.write_bytes(content)
+            output, errors = StringIO(), StringIO()
+            with self.assertRaises(CommandError):
+                call_command("import_private_uploads", source=Path(directory), dry_run=True,
+                             stdout=output, stderr=errors)
+            self.assertIn("ready=1", output.getvalue())
+            self.assertIn("Missing source file", errors.getvalue())
+            self.assertFalse(PrivateUpload.objects.exists())
+            for expected in ("imported=1", "present=1"):
+                output = StringIO()
+                with self.assertRaises(CommandError):
+                    call_command("import_private_uploads", source=Path(directory), stdout=output, stderr=errors)
+                self.assertIn(expected, output.getvalue())
+            self.assertEqual(PrivateUpload.objects.get(pk=name).content, content)
+            self.assertEqual(original.read_bytes(), content)
+            original.write_bytes(b"%PDF-1.7\ndifferent")
+            with self.assertRaises(CommandError):
+                call_command("import_private_uploads", source=Path(directory), stdout=output, stderr=errors)
+            self.assertIn("Database file differs", errors.getvalue())
+            self.assertEqual(PrivateUpload.objects.get(pk=name).content, content)
 

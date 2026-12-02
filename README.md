@@ -1,6 +1,6 @@
 # HireBridge · Job & Internship Portal
 
-HireBridge is a Django recruitment platform for browsing jobs and internships, applying with a private PDF resume, and managing an employer's recruitment pipeline. It uses Django templates, HTML and CSS for the interface. Local development uses SQLite and private local uploads. Production uses PostgreSQL, Gunicorn, WhiteNoise and a private S3-compatible bucket.
+HireBridge is a Django recruitment platform for browsing jobs and internships, applying with a private PDF resume, and managing an employer's recruitment pipeline. It uses Django templates, HTML and CSS for the interface. SQLite stores records and private uploads locally. PostgreSQL stores both on Render, with Gunicorn and WhiteNoise serving the app and static assets.
 
 ## Features
 
@@ -55,7 +55,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py manage.py runserver
 ```
 
-Django reads process environment variables directly. It does not load a dotenv file. For local SQLite, leave `DATABASE_URL` and the `PRIVATE_STORAGE_*` variables unset. Debug mode defaults to on locally, and Django generates a development secret in the ignored `.django-secret` file. `.env.example` lists illustrative production values. Gunicorn runs on Unix, so use Django's `runserver` in Windows development.
+Django reads process environment variables directly. It does not load a dotenv file. For local SQLite, leave `DATABASE_URL` unset. Debug mode defaults to on locally, and Django generates a development secret in the ignored `.django-secret` file. `.env.example` lists illustrative production values. Gunicorn runs on Unix, so use Django's `runserver` in Windows development.
 
 ## Prepare a GitHub repository
 
@@ -79,7 +79,7 @@ git push -u origin main
 
 ## Deploy on Render
 
-1. Provision a Render PostgreSQL database in the same region as the web service and create a private S3 or S3-compatible bucket. Review the plans in the providers' dashboards before creating resources.
+1. Use your existing Render PostgreSQL database in the same region as the web service. It stores uploaded files as well as application records.
 2. Create a Render Web Service from the GitHub repository using the native Python runtime. Leave the root directory at the repository root. Render reads Python `3.14.10` from `.python-version` unless you override it with `PYTHON_VERSION`.
 3. Enter the commands and environment variables below before deploying. The build installs dependencies, collects versioned static assets, and applies the project's existing migrations. Gunicorn listens on Render's `PORT`.
 4. After deploy, check the homepage, static CSS and login. Use a fictional candidate and employer to verify upload, authorized download, and an unauthorized request. Create an admin through a trusted production shell with `python manage.py createsuperuser`, or import your existing accounts using the procedure below.
@@ -94,12 +94,6 @@ git push -u origin main
 | `SECRET_KEY` | Generate a long random secret in Render and keep it stable across deployments. |
 | `DEBUG` | Set to `0`. Render detection also forces debug off. |
 | `DATABASE_URL` | Use the Render Postgres **internal** URL. Production requires TLS. |
-| `PRIVATE_STORAGE_BUCKET` | Name of the private bucket. |
-| `PRIVATE_STORAGE_REGION` | Bucket region. For providers that use a generic region, enter the value required by that provider. |
-| `PRIVATE_STORAGE_ACCESS_KEY_ID` | Access key for the application identity scoped to this bucket. |
-| `PRIVATE_STORAGE_SECRET_ACCESS_KEY` | Matching secret access key. |
-| `PRIVATE_STORAGE_SESSION_TOKEN` | Optional token for temporary credentials. Rotate the full credential set before expiration. |
-| `PRIVATE_STORAGE_ENDPOINT_URL` | Optional provider HTTPS API endpoint for an S3-compatible service. Leave unset for Amazon S3. |
 | `ALLOWED_HOSTS` | Optional comma-separated custom hostnames without schemes or ports. |
 | `CSRF_TRUSTED_ORIGINS` | Optional comma-separated custom HTTPS origins, including `https://`. |
 
@@ -107,22 +101,33 @@ Render supplies `RENDER_EXTERNAL_HOSTNAME` and `PORT`. HireBridge automatically 
 
 Current workflows do not send email. If you enable mail delivery later, configure `SMTP_HOST`, `SMTP_PORT` (defaults to 587 with STARTTLS), `SMTP_USER`, `SMTP_PASSWORD`, and `DEFAULT_FROM_EMAIL`.
 
-### Private object storage
+### Private database storage
 
-Keep public access blocked and ACLs disabled on the bucket. Keep the bucket's default encryption enabled. Use a scoped identity with `s3:GetObject`, `s3:PutObject`, and `s3:DeleteObject` for objects under `private_uploads/`, plus `s3:ListBucket` on the dedicated bucket so object existence checks can distinguish missing keys from access denied. If you use a customer-managed encryption key, grant the required key permissions to that identity.
+The existing resume and photo fields retain their storage names. Each name identifies a private upload row that stores the original filename, media type, size, upload time, and bytes. The binary data is fetched only when a file is read. PostgreSQL backups now include uploaded documents and must be kept private. The 5 MB limit keeps individual reads bounded for a small portfolio deployment.
 
-The browser only receives authenticated HireBridge download URLs. Django authorizes the candidate or owning employer, then retrieves the file server-side and returns a private, non-cacheable response. WhiteNoise serves collected application assets from `staticfiles/`. It has no access route to the private uploads. Production startup fails if the database or private bucket settings are missing. [Amazon S3 Block Public Access](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)
+The browser receives authenticated HireBridge download URLs. Django authorizes the candidate or owning employer, then returns a private, non-cacheable response. WhiteNoise serves collected application assets from `staticfiles/`. The database storage backend does not generate public file URLs. Render only needs database credentials for persistence.
+
+### Import uploads from older installs
+
+After running `python manage.py migrate`, use this command where the existing database records and a private copy of the old file tree are available. Pause changes to profiles and resumes during the import.
+
+```bash
+python manage.py import_private_uploads --source /secure/path/to/private_uploads --dry-run
+python manage.py import_private_uploads --source /secure/path/to/private_uploads
+```
+
+If `--source` is omitted, the command uses the project's `private_uploads/` directory. Keep relative paths such as `candidateprofile/…` and `application/…`. The command imports only files referenced by a profile or application, verifies the bytes, retains the originals, and reports missing, invalid, or conflicting files. It can be rerun. If files were previously stored elsewhere, first obtain a private copy with those same relative paths. For legacy files that only retained a generated basename, that basename is recorded as the filename.
 
 ### Move existing data, if needed
 
-Deploying and running migrations creates the PostgreSQL schema. To bring your existing accounts, job records and uploaded documents into it, take a fresh private backup first. Export the data from the local SQLite configuration and restore it into a new, migrated PostgreSQL database before accepting production writes. Preserve primary keys and verify record counts before switching traffic.
+Deploying and running migrations creates the PostgreSQL schema. To bring existing accounts, jobs and uploads with you, take a private backup and import any legacy files on SQLite before exporting. Restore the export into a new, migrated PostgreSQL database before accepting production writes. Preserve primary keys and verify record counts before switching traffic.
 
 ```powershell
 New-Item -ItemType Directory -Force backups
 & $py manage.py dumpdata --natural-foreign --exclude contenttypes --exclude auth.permission --exclude sessions --exclude admin.logentry --output backups/hirebridge-data.json
 ```
 
-Transfer that private fixture securely to a trusted environment configured with the target PostgreSQL URL and run `python manage.py loaddata /secure/path/hirebridge-data.json`. The fixture contains account password hashes and may contain candidate information. Store it privately. Copy the contents of your local `private_uploads/` folder into the bucket under the `private_uploads/` prefix, preserving each relative filename. Verify an authorized download for imported records and keep the original backup until you have checked the live data.
+Transfer that private fixture securely to a trusted environment configured with the target PostgreSQL URL and run `python manage.py loaddata /secure/path/hirebridge-data.json`. The fixture contains account password hashes and may contain candidate information and encoded upload bytes. Store it privately. Verify an authorized download for imported records and keep the original backup until you have checked the live data.
 
 ## Workflows
 
@@ -140,7 +145,7 @@ Salary and stipend values are displayed in INR. The amount uses the unit describ
 & $py manage.py test
 ```
 
-The tests use a separate database and temporary upload directories. They cover authentication, roles, ownership, valid and invalid submissions, legacy-compatible deadlines, private resume access, status changes, bookmarks and recommendations.
+The tests use a separate database and temporary directories for legacy import fixtures. They cover authentication, roles, ownership, submission and file validation, private database uploads and replacement, legacy imports, deadlines, status changes, bookmarks and recommendations.
 
 ## Screenshots
 
