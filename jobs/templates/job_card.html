@@ -1,0 +1,11 @@
+<article class="job-card">
+    <div class="company-heading"><span class="company-logo" aria-hidden="true">{{ job.company_name|first|upper }}</span>
+        <div><p class="muted">{{ job.company_name }}</p><h3><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a></h3></div>
+    </div>
+    <p class="muted">{{ job.location }} &middot; {{ job.date_posted|date:"d M Y" }}</p>
+    <div class="tags"><span>{{ job.get_job_type_display }}</span><span>{{ job.get_work_mode_display }}</span></div>
+    {% if job.skills %}<p class="skills muted">{{ job.skills|slice:":4"|join:", " }}</p>{% endif %}
+    <p class="summary">{{ job.description|truncatewords:19 }}</p>
+    <div class="card-footer"><strong>&#8377;{{ job.salary|floatformat:"-2g" }}</strong><a href="{% url 'job_detail' job.pk %}" aria-label="View {{ job.title }} at {{ job.company_name }}">View job</a></div>
+</article>
+

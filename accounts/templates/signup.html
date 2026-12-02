@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Create an account | HireBridge{% endblock %}
+{% block page_class %}form-page{% endblock %}
+{% block content %}
+<section class="panel form-panel">
+    <h1>Create your account</h1>
+    <p class="muted">Choose Job Seeker to apply for roles or Employer to post openings.</p>
+    <form method="post">
+        {% csrf_token %}
+        {% include "form_fields.html" %}
+        <button class="button" type="submit">Create account</button>
+    </form>
+    <p class="form-switch">Already registered? <a href="{% url 'login' %}">Sign in</a></p>
+</section>
+{% endblock %}
+

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in | HireBridge{% endblock %}
+{% block page_class %}auth-page{% endblock %}
+{% block content %}
+<section class="panel form-panel">
+    <h1>Welcome back</h1>
+    <p class="muted">Sign in to your HireBridge account.</p>
+    <form method="post">
+        {% csrf_token %}
+        {% include "form_fields.html" %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="button" type="submit">Sign in</button>
+    </form>
+    <p class="form-switch">New to HireBridge? <a href="{% url 'signup' %}">Create an account</a></p>
+</section>
+{% endblock %}
+

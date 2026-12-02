@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{% if object %}Edit job{% else %}Post a job{% endif %} | HireBridge{% endblock %}
+{% block page_class %}form-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'my_jobs' %}">Employer dashboard</a>
+<section class="panel form-panel">
+    <h1>{% if object %}Edit job{% else %}Post a job{% endif %}</h1>
+    <form method="post">
+        {% csrf_token %}
+        {% include "form_fields.html" %}
+        <button class="button" type="submit">{% if object %}Save changes{% else %}Publish job{% endif %}</button>
+    </form>
+</section>
+{% endblock %}
+

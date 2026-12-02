@@ -1,0 +1,53 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}HireBridge | Job &amp; Internship Portal{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'jobs/portal.css' %}">
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+    <nav class="site-nav shell" aria-label="Main navigation">
+        <a class="brand" href="{% url 'job_list' %}"><span class="brand-icon" aria-hidden="true">H</span>HireBridge<span class="brand-dot">.</span></a>
+        <div class="nav-links">
+            <a href="{% url 'job_list' %}#opportunities">Find jobs</a>
+            {% if user.is_authenticated %}
+                {% if user.role == "employer" %}
+                    <a href="{% url 'my_jobs' %}">Employer dashboard</a>
+                    <a class="button" href="{% url 'job_create' %}">Post a job</a>
+                {% else %}
+                    <a href="{% url 'my_applications' %}">My dashboard</a>
+                    <a href="{% url 'candidate_profile' %}">Profile</a>
+                {% endif %}
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button class="button secondary" type="submit">Sign out</button>
+                </form>
+            {% else %}
+                <a href="{% url 'login' %}">Sign in</a>
+                <a class="button" href="{% url 'signup' %}">Create account</a>
+            {% endif %}
+        </div>
+    </nav>
+</header>
+<main id="main" class="shell page {% block page_class %}{% endblock %}">
+    {% if messages %}
+        <div class="messages" aria-live="polite">
+            {% for message in messages %}<p class="message {{ message.tags }}">{{ message }}</p>{% endfor %}
+        </div>
+    {% endif %}
+    {% block content %}{% endblock %}
+</main>
+<footer class="site-footer">
+    <div class="shell footer-inner">
+        <div><a class="brand" href="{% url 'job_list' %}">HireBridge<span class="brand-dot">.</span></a><p>Job &amp; Internship Portal</p></div>
+        <a href="{% url 'job_list' %}#opportunities">Browse opportunities</a>
+        <small>&copy; {% now "Y" %} HireBridge</small>
+    </div>
+</footer>
+</body>
+</html>
+

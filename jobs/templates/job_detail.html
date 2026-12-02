@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ job.title }} | HireBridge{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'job_list' %}#opportunities">Browse jobs</a>
+<section class="panel detail-heading">
+    <div class="company-heading"><span class="company-logo" aria-hidden="true">{{ job.company_name|first|upper }}</span>
+        <div><p class="muted">{{ job.company_name }} &middot; {{ job.location }}</p><h1>{{ job.title }}</h1></div>
+    </div>
+    <div class="tags"><span>{{ job.get_job_type_display }}</span><span>{{ job.get_work_mode_display }}</span><span>{% if job.is_open %}Open{% else %}Closed{% endif %}</span></div>
+    <div class="actions">
+        {% if user == job.posted_by and user.role == 'employer' %}
+            <a class="button" href="{% url 'job_edit' job.pk %}">Edit job</a>
+            <a class="button secondary" href="{% url 'job_applicants' job.pk %}">View applicants</a>
+        {% elif already_applied %}
+            <a class="button secondary" href="{% url 'my_applications' %}">Track application</a>
+        {% elif job.is_open %}
+            {% if user.role == "seeker" or not user.is_authenticated %}
+                <a class="button" href="{% url 'apply_to_job' job.pk %}">Apply now</a>
+            {% endif %}
+        {% endif %}
+        {% if user.role == "seeker" %}
+            <form method="post" action="{% url 'job_bookmark' job.pk %}">
+                {% csrf_token %}<button class="button secondary" name="action" value="{% if bookmarked %}remove{% else %}save{% endif %}">{% if bookmarked %}Remove saved job{% else %}Save job{% endif %}</button>
+            </form>
+        {% endif %}
+    </div>
+</section>
+<div class="detail-layout">
+    <section class="panel"><h2>About the role</h2>{{ job.description|linebreaks }}
+        {% if job.skills %}<h2>Required skills</h2><div class="tags">{% for skill in job.skills %}<span>{{ skill }}</span>{% endfor %}</div>{% endif %}
+    </section>
+    <aside class="panel"><h2>Job overview</h2>
+        <dl><dt>Salary or stipend</dt><dd>&#8377;{{ job.salary|floatformat:"-2g" }}</dd>
+        <dt>Minimum experience</dt><dd>{{ job.minimum_experience }} year{{ job.minimum_experience|pluralize }}</dd>
+        {% if job.qualification %}<dt>Qualification</dt><dd>{{ job.qualification }}</dd>{% endif %}
+        <dt>Openings</dt><dd>{{ job.openings }}</dd>
+        <dt>Posted</dt><dd>{{ job.date_posted|date:"d M Y" }}</dd>
+        {% if job.deadline %}<dt>Apply by</dt><dd>{{ job.deadline|date:"d M Y" }}</dd>{% endif %}</dl>
+    </aside>
+</div>
+{% endblock %}
+

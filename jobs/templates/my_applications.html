@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Candidate dashboard | HireBridge{% endblock %}
+{% block content %}
+<header class="page-heading split"><div><h1>Candidate dashboard</h1><p class="muted">Track applications, revisit saved jobs and discover roles that match your skills.</p></div><a class="button secondary" href="{% url 'candidate_profile' %}">Edit profile</a></header>
+{% include "dashboard_stats.html" with stats=application_stats only %}
+<div class="dashboard-layout">
+    <section>
+        <h2>Application history</h2>
+        <div class="stack">
+            {% for application in applications %}
+                <article class="panel">
+                    <div class="split"><h3><a href="{% url 'job_detail' application.job_id %}">{{ application.job.title }}</a></h3>{% include "status_badge.html" %}</div>
+                    <p class="muted">{{ application.job.company_name }} &middot; {{ application.job.location }} &middot; Applied {{ application.date_applied|date:"d M Y" }}</p>
+                    {% if application.resume %}<a href="{% url 'application_resume' application.pk %}">Download submitted resume</a>{% endif %}
+                </article>
+            {% empty %}<div class="empty-state"><h3>No applications yet</h3><a class="button" href="{% url 'job_list' %}#opportunities">Find jobs</a></div>{% endfor %}
+        </div>
+    </section>
+    <section>
+        <h2>Saved jobs</h2>
+        <div class="stack">
+            {% for bookmark in bookmarks %}
+                <article class="panel">
+                    <h3><a href="{% url 'job_detail' bookmark.job_id %}">{{ bookmark.job.title }}</a></h3>
+                    <p class="muted">{{ bookmark.job.company_name }} &middot; {% if bookmark.job.is_open %}Open{% else %}Closed{% endif %}</p>
+                    <form method="post" action="{% url 'job_bookmark' bookmark.job_id %}">
+                        {% csrf_token %}<input type="hidden" name="dashboard" value="1"><button class="button secondary" name="action" value="remove">Remove from saved</button>
+                    </form>
+                </article>
+            {% empty %}<div class="empty-state"><p>Save a job from its details page to find it here later.</p></div>{% endfor %}
+        </div>
+    </section>
+</div>
+<section class="recommendation-section">
+    <h2>Recommended for you</h2>
+    <div class="recommendation-grid">
+        {% for match in recommendations %}
+            <article class="panel">
+                <div class="split"><h3><a href="{% url 'job_detail' match.job.pk %}">{{ match.job.title }}</a></h3><span class="badge status-selected">{{ match.percentage }}% match</span></div>
+                <p class="muted">{{ match.job.company_name }} &middot; {{ match.job.get_work_mode_display }}</p>
+                <dl><dt>Matching skills</dt><dd>{{ match.matching|join:", " }}</dd><dt>Missing skills</dt><dd>{{ match.missing|join:", "|default:"None" }}</dd></dl>
+            </article>
+        {% empty %}<div class="empty-state"><p>Recommendations appear when an open job shares skills with your profile.</p><a href="{% url 'candidate_profile' %}">Update your skills</a></div>{% endfor %}
+    </div>
+</section>
+{% endblock %}
+

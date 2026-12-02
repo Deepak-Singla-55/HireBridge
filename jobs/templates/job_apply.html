@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Apply for {{ job.title }} | HireBridge{% endblock %}
+{% block page_class %}form-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'job_detail' job.pk %}">Back to job</a>
+<section class="panel form-panel">
+    <h1>Apply for {{ job.title }}</h1>
+    <p class="muted">{{ job.company_name }} &middot; {{ job.location }}</p>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {{ form.non_field_errors }}
+        {% for title, fields in form.sections %}
+            <fieldset class="application-section">
+                <legend>{{ title }}</legend>
+                <div class="form-grid">
+                    {% for field in fields %}{% include "form_field.html" with field=field only %}{% endfor %}
+                </div>
+            </fieldset>
+        {% endfor %}
+        <button class="button" type="submit">Submit application</button>
+    </form>
+</section>
+{% endblock %}
+

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Candidate profile | HireBridge{% endblock %}
+{% block page_class %}form-page{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'my_applications' %}">Candidate dashboard</a>
+<section class="panel form-panel">
+    <h1>Your profile</h1>
+    <p class="muted">Your profile fills in future applications. You can edit the details before submitting.</p>
+    <div class="actions">
+        {% if profile.photo %}<img class="avatar" src="{% url 'profile_document' 'photo' %}" alt="Your profile photo">{% endif %}
+        {% if profile.resume %}<a href="{% url 'profile_document' 'resume' %}">Download default resume</a>{% endif %}
+    </div>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% include "form_fields.html" %}
+        <button class="button" type="submit">Save profile</button>
+    </form>
+</section>
+{% endblock %}
+

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block content %}
+<form method="get" action="{% url 'job_list' %}#opportunities">
+    <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+            <h1 id="hero-title">Find work that<br>moves you <em>forward.</em></h1>
+            <p>Explore jobs and internships by the skills you bring and the places you want to work.</p>
+            <div class="hero-search">
+                <div class="field">{{ search_form.q.label_tag }}{{ search_form.q }}{{ search_form.q.errors }}</div>
+                <div class="field">{{ search_form.location.label_tag }}{{ search_form.location }}{{ search_form.location.errors }}</div>
+                <button class="button" type="submit"><span class="search-icon" aria-hidden="true"></span>Search jobs</button>
+            </div>
+        </div>
+        <div class="hero-art" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </section>
+    <div class="browse-layout" id="opportunities">
+        <aside class="panel filters" aria-label="Search filters">
+            <div class="split"><h2>Filters</h2><a href="{% url 'job_list' %}#opportunities">Clear all</a></div>
+            {% for field in search_form %}
+                {% if field.name != 'q' and field.name != 'location' and field.name != 'sort' %}
+                    <div class="field {% if field.name == 'fresher' %}check{% endif %}">
+                        {% if field.name == 'fresher' %}{{ field }}{{ field.label_tag }}{% else %}{{ field.label_tag }}{{ field }}{% endif %}
+                        {{ field.errors }}
+                    </div>
+                {% endif %}
+            {% endfor %}
+            <button class="button secondary" type="submit">Apply filters</button>
+        </aside>
+        <section aria-labelledby="opportunities-title" class="results">
+            <div class="split results-header">
+                <div><h2 id="opportunities-title">Explore opportunities</h2>
+                <p class="muted">{{ paginator.count }} open position{{ paginator.count|pluralize }}</p></div>
+                <div class="field sort-field">{{ search_form.sort.label_tag }}<div class="actions">{{ search_form.sort }}<button class="button secondary" type="submit">Sort</button></div>{{ search_form.sort.errors }}</div>
+            </div>
+            <div class="job-grid">
+                {% for job in all_jobs %}
+                    {% include "job_card.html" %}
+                {% empty %}
+                    <div class="empty-state">
+                        {% if filtered %}<h3>No jobs match your search</h3><p>Try a different keyword or clear your filters.</p><a class="button secondary" href="{% url 'job_list' %}#opportunities">Clear filters</a>
+                        {% else %}<h3>No open jobs yet</h3>{% if user.role == 'employer' %}<a class="button" href="{% url 'job_create' %}">Post a job</a>{% endif %}{% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+            {% if is_paginated %}
+                <nav class="pagination" aria-label="Results pages">
+                    {% if page_obj.has_previous %}<a class="button secondary" href="?{% if filters %}{{ filters }}&amp;{% endif %}page={{ page_obj.previous_page_number }}#opportunities">Previous</a>{% endif %}
+                    <span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+                    {% if page_obj.has_next %}<a class="button secondary" href="?{% if filters %}{{ filters }}&amp;{% endif %}page={{ page_obj.next_page_number }}#opportunities">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        </section>
+    </div>
+</form>
+{% endblock %}
+

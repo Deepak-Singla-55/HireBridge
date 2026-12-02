@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Applicants for {{ job.title }} | HireBridge{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'my_jobs' %}">Employer dashboard</a>
+<header class="page-heading"><h1>Applicants for {{ job.title }}</h1><p class="muted">{{ job.company_name }} &middot; {{ job.location }}</p></header>
+<form class="panel applicant-search" method="get">
+    {% include "form_fields.html" with form=search_form only %}
+    <button class="button" type="submit">Filter applicants</button>
+    <a class="button secondary" href="{% url 'job_applicants' job.pk %}">Clear filters</a>
+</form>
+<div class="stack">
+    {% for application in applications %}
+        <article class="panel">
+            <div class="split"><h2>{{ application.full_name|default:application.applicant.username }}</h2>{% include "status_badge.html" %}</div>
+            <p class="muted">Applied {{ application.date_applied|date:"d M Y" }}</p>
+            <dl class="applicant-details">
+                <div><dt>Email</dt><dd>{{ application.email|default:application.applicant.email|default:"Unavailable" }}</dd></div>
+                <div><dt>Phone</dt><dd>{{ application.phone|default:"Unavailable" }}</dd></div>
+                <div><dt>Location</dt><dd>{{ application.location|default:"Unavailable" }}</dd></div>
+                <div><dt>Qualification</dt><dd>{{ application.qualification|default:"Unavailable" }}</dd></div>
+                <div><dt>College or university</dt><dd>{{ application.college|default:"Unavailable" }}{% if application.graduation_year %} &middot; {{ application.graduation_year }}{% endif %}</dd></div>
+                <div><dt>Experience</dt><dd>{% if application.experience is not None %}{{ application.experience }} year{{ application.experience|pluralize }}{% else %}Unavailable{% endif %}</dd></div>
+                <div><dt>Technical skills</dt><dd>{{ application.skills|default:"Unavailable" }}</dd></div>
+                <div><dt>Employment status</dt><dd>{{ application.get_employment_status_display|default:"Unavailable" }}</dd></div>
+            </dl>
+            <div class="actions document-links">
+                {% if application.linkedin %}<a href="{{ application.linkedin }}">LinkedIn profile</a>{% endif %}
+                {% if application.github %}<a href="{{ application.github }}">GitHub profile</a>{% endif %}
+                {% if application.portfolio %}<a href="{{ application.portfolio }}">Portfolio</a>{% endif %}
+                {% if application.resume %}<a href="{% url 'application_resume' application.pk %}">Download resume</a>{% endif %}
+            </div>
+            {% if application.cover_letter or application.hiring_answer %}
+                <details><summary>Read cover letter and hiring answer</summary>
+                    <h3>Cover letter</h3>{{ application.cover_letter|linebreaks }}
+                    <h3>Why should we hire you?</h3>{{ application.hiring_answer|linebreaks }}
+                </details>
+            {% endif %}
+            <form class="status-form" method="post" action="{% url 'application_status' job.pk application.pk %}">
+                {% csrf_token %}
+                <div class="field"><label for="status-{{ application.pk }}">Application status</label>
+                    <select id="status-{{ application.pk }}" name="status">
+                        {% for value, label in statuses %}<option value="{{ value }}"{% if value == application.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <button class="button secondary" type="submit">Update status</button>
+            </form>
+        </article>
+    {% empty %}<div class="empty-state"><h2>No applicants found</h2><p>Submitted applications matching your filters will appear here.</p></div>{% endfor %}
+</div>
+{% endblock %}
+

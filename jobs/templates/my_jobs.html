@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Employer dashboard | HireBridge{% endblock %}
+{% block content %}
+<header class="page-heading split"><div><h1>Employer dashboard</h1><p class="muted">Manage your postings and track your recruitment pipeline.</p></div><a class="button" href="{% url 'job_create' %}">Post a job</a></header>
+<section><h2>Job overview</h2>{% include "dashboard_stats.html" with stats=job_stats only %}</section>
+<section><h2>Applicant overview</h2>{% include "dashboard_stats.html" with stats=application_stats only %}</section>
+<section>
+    <h2>Your postings</h2>
+    <div class="stack">
+        {% for job in jobs %}
+            <article class="panel dashboard-row">
+                <div>
+                    <div class="tags"><span>{% if job.is_open %}Open{% elif job.is_active %}Expired{% else %}Closed{% endif %}</span><span>{{ job.get_job_type_display }}</span></div>
+                    <h3><a href="{% url 'job_detail' job.pk %}">{{ job.title }}</a></h3>
+                    <p class="muted">{{ job.company_name }} &middot; {{ job.location }} &middot; {{ job.applicant_count }} applicant{{ job.applicant_count|pluralize }}</p>
+                </div>
+                <div class="actions">
+                    <a class="button secondary" href="{% url 'job_applicants' job.pk %}">Applicants</a>
+                    <a class="button secondary" href="{% url 'job_edit' job.pk %}">Edit</a>
+                    <form method="post" action="{% url 'job_availability' job.pk %}">
+                        {% csrf_token %}
+                        <button class="button secondary" name="action" value="{% if job.is_active %}close{% else %}reopen{% endif %}">{% if job.is_active %}Close{% else %}Reopen{% endif %}</button>
+                    </form>
+                    <a class="danger-link" href="{% url 'job_delete' job.pk %}">Delete</a>
+                </div>
+            </article>
+        {% empty %}<div class="empty-state"><h3>You have no postings yet</h3><a class="button" href="{% url 'job_create' %}">Create your first posting</a></div>{% endfor %}
+    </div>
+</section>
+{% endblock %}
+
